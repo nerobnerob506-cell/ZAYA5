@@ -42,4 +42,4 @@ object MicMode {
     }
 
     fun stop() {
-        send("QUIT
+        send("QUIT")
