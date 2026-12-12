@@ -71,13 +71,13 @@ object License {
     /** Blocking. Background thread / Dispatchers.IO theke chalao. */
     fun verify(ctx: Context, rawKey: String): LicenseResult {
         val key = normalize(rawKey)
-        if (key.length < 4) return LicenseResult.Fail("Key ta thik nei")
+        if (key.length < 4) return LicenseResult.Fail("Invalid key")
         val result = try {
             doVerify(ctx, key)
         } catch (e: java.io.IOException) {
-            return LicenseResult.Fail("Internet check koro, server e connect hoyni")
+            return LicenseResult.Fail("Check your internet connection")
         } catch (e: Exception) {
-            return LicenseResult.Fail("Somossa hoyeche: ${e.message}")
+            return LicenseResult.Fail("Something went wrong: ${e.message}")
         }
         if (result is LicenseResult.Fail && result.clearKey) forget(ctx)
         return result
@@ -86,9 +86,9 @@ object License {
     private fun doVerify(ctx: Context, key: String): LicenseResult {
         val me = deviceId(ctx)
         var r = http("GET", key)
-        if (r.code == 401 || r.code == 403) return LicenseResult.Fail("Server access nei (Firebase rules check koro)")
-        if (r.code != 200) return LicenseResult.Fail("Server somossa (${r.code})")
-        if (r.body.trim() == "null") return LicenseResult.Fail("Key bhul", clearKey = true)
+        if (r.code == 401 || r.code == 403) return LicenseResult.Fail("Server access denied (check Firebase rules)")
+        if (r.code != 200) return LicenseResult.Fail("Server error (${r.code})")
+        if (r.body.trim() == "null") return LicenseResult.Fail("Invalid key", clearKey = true)
 
         var o = JSONObject(r.body)
         val multi = o.optBoolean("multi", false)   // multi = jotogulo phone e cholbe, device bandha hobe na
@@ -100,7 +100,7 @@ object License {
                 .put("activatedAt", JSONObject().put(".sv", "timestamp"))
             http("PUT", key, put.toString())   // onno phone age korle rules eta reject korbe, tai niche abar pori
             r = http("GET", key)
-            if (r.code != 200 || r.body.trim() == "null") return LicenseResult.Fail("Activate hoyni, abar chesta koro")
+            if (r.code != 200 || r.body.trim() == "null") return LicenseResult.Fail("Activation failed, please try again")
             o = JSONObject(r.body)
         }
 
@@ -108,23 +108,23 @@ object License {
         if (days <= 0) {
             // Unlimited key: meyad nei (multi hole onno phone e-o cholbe)
             if (!multi && o.optString("device") != me)
-                return LicenseResult.Fail("Ei key onno phone e use hoye gese", clearKey = true)
+                return LicenseResult.Fail("This key is already used on another phone", clearKey = true)
             unlimited = true
             expiryElapsed = SystemClock.elapsedRealtime() + Long.MAX_VALUE / 4
             saveKey(ctx, key)
             return LicenseResult.Ok(Long.MAX_VALUE / 4)
         }
-        if (multi) return LicenseResult.Fail("Key setup bhul (multi key er days 0 hote hobe)", clearKey = true)
+        if (multi) return LicenseResult.Fail("Invalid key setup", clearKey = true)
 
         if (o.optString("device") != me)
-            return LicenseResult.Fail("Ei key onno phone e use hoye gese", clearKey = true)
-        if (!o.has("activatedAt")) return LicenseResult.Fail("Activate hoyni, abar chesta koro")
+            return LicenseResult.Fail("This key is already used on another phone", clearKey = true)
+        if (!o.has("activatedAt")) return LicenseResult.Fail("Activation failed, please try again")
 
         val expiry = o.getLong("activatedAt") + days * DAY_MS
         val now = r.serverTime
-        if (now <= 0L) return LicenseResult.Fail("Server er shomoy pawa jayni, abar chesta koro")
+        if (now <= 0L) return LicenseResult.Fail("Could not read server time, please try again")
         val remaining = expiry - now
-        if (remaining <= 0L) return LicenseResult.Fail("Key er meyad shesh", clearKey = true)
+        if (remaining <= 0L) return LicenseResult.Fail("This key has expired", clearKey = true)
 
         unlimited = false
         expiryElapsed = SystemClock.elapsedRealtime() + remaining

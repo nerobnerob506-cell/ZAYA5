@@ -10,6 +10,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,15 +31,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -42,7 +48,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { MaterialTheme(colorScheme = darkColorScheme()) { GlassBackground { LicenseGate { App() } } } }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                GlassBackground {
+                    LicenseGate { App() }
+                    CreditFooter(Modifier.align(Alignment.BottomCenter))
+                }
+            }
+        }
     }
 }
 
@@ -62,18 +75,20 @@ fun App() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AnimatedLogo(60.dp)
                 Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("ZAYA", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text("${sounds.size} sound", color = Color.White.copy(0.65f), fontSize = 13.sp)
+                Column(Modifier.weight(1f)) {
+                    ShimmerTitle("ZAYA", 26.sp)
+                    Text(if (sounds.size == 1) "1 sound" else "${sounds.size} sounds",
+                        color = Color.White.copy(0.65f), fontSize = 13.sp)
                     ExpiryText()
                 }
+                GlassChip("♪ TikTok") { openUrl(ctx, Config.TIKTOK_URL) }
             }
             Spacer(Modifier.height(16.dp))
 
             // Control card
-            Column(Modifier.fillMaxWidth().glass().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().glass().sheen().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GlassButton("Floating chalu", Modifier.weight(1f), primary = true) {
+                    GlassButton("Start Floating", Modifier.weight(1f), primary = true) {
                         if (!Settings.canDrawOverlays(ctx)) {
                             ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                 Uri.parse("package:${ctx.packageName}")))
@@ -82,7 +97,7 @@ fun App() {
                             ctx.startForegroundService(Intent(ctx, FloatingService::class.java))
                         }
                     }
-                    GlassButton("Bondho", Modifier.weight(1f)) {
+                    GlassButton("Stop", Modifier.weight(1f)) {
                         ctx.stopService(Intent(ctx, FloatingService::class.java))
                     }
                 }
@@ -100,25 +115,23 @@ fun App() {
             }
             Spacer(Modifier.height(16.dp))
 
-            if (sounds.isEmpty()) Text("Kono sound nei.\n+ chepe audio/video upload korun.",
+            if (sounds.isEmpty()) Text("No sounds yet.\nTap + to add audio or video.",
                 color = Color.White.copy(0.7f), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
             LazyVerticalGrid(GridCells.Fixed(3), Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 96.dp),
+                contentPadding = PaddingValues(bottom = 110.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(sounds, key = { it.id }) { s ->
-                    SoundCard(s, onPlay = { Player.play(s.audioPath) }, onDelete = {
+                itemsIndexed(sounds, key = { _, s -> s.id }) { i, s ->
+                    SoundCard(s, i, onPlay = { Player.play(s.audioPath) }, onDelete = {
+                        if (Player.playing == s.audioPath) Player.stop()
                         Store.delete(ctx, s); sounds = Store.load(ctx)
                     })
                 }
             }
         }
 
-        // Glass FAB
-        Box(Modifier.align(Alignment.BottomEnd).padding(24.dp).size(66.dp)
-            .glass(CircleShape, Cyan).clickable { picker.launch(arrayOf("audio/*", "video/*")) },
-            contentAlignment = Alignment.Center) {
-            Text("+", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Light)
+        AddFab(Modifier.align(Alignment.BottomEnd).padding(start = 24.dp, end = 24.dp, bottom = 34.dp, top = 24.dp)) {
+            picker.launch(arrayOf("audio/*", "video/*"))
         }
     }
 
@@ -133,12 +146,12 @@ fun App() {
             containerColor = Color(0xE6191935),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
             onDismissRequest = { if (!busy) pending = null },
-            title = { Text("Sound save koro", color = Color.White) },
+            title = { Text("Save sound", color = Color.White) },
             text = {
                 Column {
-                    OutlinedTextField(name, { name = it }, label = { Text("Sound er nam") }, singleLine = true)
+                    OutlinedTextField(name, { name = it }, label = { Text("Sound name") }, singleLine = true)
                     Spacer(Modifier.height(12.dp))
-                    GlassButton(if (pic == null) "Profile pic dao (optional)" else "Pic select hoyeche ✓",
+                    GlassButton(if (pic == null) "Add profile picture (optional)" else "Picture selected ✓",
                         Modifier.fillMaxWidth()) { picPicker.launch("image/*") }
                     if (busy) { Spacer(Modifier.height(10.dp)); LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan) }
                 }
@@ -150,7 +163,7 @@ fun App() {
                         val ok = withContext(Dispatchers.IO) { Store.add(ctx, uri, name, pic) }
                         busy = false; pending = null
                         if (ok) sounds = Store.load(ctx)
-                        else android.widget.Toast.makeText(ctx, "Audio extract hoyni", android.widget.Toast.LENGTH_LONG).show()
+                        else android.widget.Toast.makeText(ctx, "Couldn't extract audio", android.widget.Toast.LENGTH_LONG).show()
                     }
                 }) { Text("Save", color = Cyan) }
             },
@@ -160,17 +173,42 @@ fun App() {
 }
 
 @Composable
-fun SoundCard(s: Sound, onPlay: () -> Unit, onDelete: () -> Unit) {
-    Box(Modifier.fillMaxWidth().glass().clickable { onPlay() }.padding(10.dp)) {
+fun SoundCard(s: Sound, index: Int, onPlay: () -> Unit, onDelete: () -> Unit) {
+    val playing = Player.playing == s.audioPath
+
+    // Pop-in entrance, one card after another
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay((index * 45L).coerceAtMost(500L)); shown = true }
+    val enter by animateFloatAsState(if (shown) 1f else 0f,
+        spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow), label = "enter")
+    val tint by animateColorAsState(if (playing) Cyan else Color.White, tween(350), label = "tint")
+
+    Box(Modifier.fillMaxWidth()
+        .graphicsLayer {
+            alpha = enter.coerceIn(0f, 1f)
+            val sc = 0.7f + 0.3f * enter
+            scaleX = sc; scaleY = sc
+            translationY = (1f - enter) * 60f
+        }
+        .bounceClick(onPlay)
+        .glass(tint = tint)
+        .padding(10.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            val bm = remember(s.picPath) { s.picPath?.let { BitmapFactory.decodeFile(it) } }
-            val ring = Modifier.size(66.dp).clip(CircleShape).border(1.5.dp, Color.White.copy(0.7f), CircleShape)
-            if (bm != null) Image(bm.asImageBitmap(), null, ring, contentScale = ContentScale.Crop)
-            else Box(ring.background(Brush.linearGradient(listOf(Violet, Cyan))), contentAlignment = Alignment.Center) {
-                Text(s.name.take(1).uppercase(), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
+                if (playing) PulseRings(Modifier.fillMaxSize())
+                val bm = remember(s.picPath) { s.picPath?.let { BitmapFactory.decodeFile(it) } }
+                val ringColor by animateColorAsState(if (playing) Cyan else Color.White.copy(0.7f), tween(300), label = "ring")
+                val ring = Modifier.size(66.dp).clip(CircleShape).border(if (playing) 2.5.dp else 1.5.dp, ringColor, CircleShape)
+                if (bm != null) Image(bm.asImageBitmap(), null, ring, contentScale = ContentScale.Crop)
+                else Box(ring.background(Brush.linearGradient(listOf(Violet, Cyan))), contentAlignment = Alignment.Center) {
+                    Text(s.name.take(1).uppercase(), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                }
             }
-            Spacer(Modifier.height(8.dp))
-            Text(s.name, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                if (playing) { Equalizer(color = Cyan); Spacer(Modifier.width(5.dp)) }
+                Text(s.name, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         Text("✕", color = Color.White.copy(0.6f), fontSize = 12.sp,
             modifier = Modifier.align(Alignment.TopEnd).clickable { onDelete() }.padding(2.dp))

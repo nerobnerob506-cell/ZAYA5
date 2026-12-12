@@ -1,7 +1,12 @@
 package com.example.soundboard
 
 import android.content.Intent
-import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,7 +32,7 @@ import kotlinx.coroutines.withContext
 
 private enum class GateState { Checking, NeedKey, Active }
 
-/** Valid key na thakle app er bhitor dhukte dey na; key dewar screen dekhay. */
+/** Without a valid key the app shows the key screen instead of the soundboard. */
 @Composable
 fun LicenseGate(content: @Composable () -> Unit) {
     val ctx = LocalContext.current
@@ -46,10 +51,10 @@ fun LicenseGate(content: @Composable () -> Unit) {
         }
     }
 
-    // Prothom bar khulle save kora key thakle auto check
+    // Saved key? Check it automatically on start
     LaunchedEffect(Unit) { if (saved != null) check(saved) }
 
-    // App chalu thakle: proti 30 sec e meyad dekhbe, proti 5 min e server theke abar verify korbe
+    // While the app is open: look at the time left every 30 s, re-check with the server every 5 min
     LaunchedEffect(state) {
         if (state == GateState.Active) {
             var n = 0
@@ -59,7 +64,7 @@ fun LicenseGate(content: @Composable () -> Unit) {
                 if (!License.isActive()) {
                     MicMode.stop()
                     ctx.stopService(Intent(ctx, FloatingService::class.java))
-                    msg = "Key er meyad shesh ba key batil. Notun key dao."
+                    msg = "Your key has expired or was revoked. Enter a new key."
                     state = GateState.NeedKey
                     break
                 }
@@ -67,70 +72,76 @@ fun LicenseGate(content: @Composable () -> Unit) {
         }
     }
 
-    when (state) {
-        GateState.Active -> content()
-        GateState.Checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = Cyan)
-        }
-        GateState.NeedKey -> Column(
-            Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
-            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            AnimatedLogo(84.dp)
-            Spacer(Modifier.height(12.dp))
-            Text("ZAYA", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(20.dp))
-            Column(Modifier.fillMaxWidth().glass().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("License key dao", color = Color.White, fontWeight = FontWeight.SemiBold)
-                OutlinedTextField(input, { input = it.uppercase() }, singleLine = true,
-                    label = { Text("ZAYA-XXXX-XXXX-XXXX") }, modifier = Modifier.fillMaxWidth())
-                if (msg.isNotEmpty()) Text(msg, color = Color(0xFFFF8A80), fontSize = 13.sp)
-                GlassButton("Activate", Modifier.fillMaxWidth(), primary = true) {
-                    if (input.isNotBlank()) scope.launch { check(input) }
+    Crossfade(targetState = state, animationSpec = tween(450), label = "gate") { s ->
+        when (s) {
+            GateState.Active -> content()
+            GateState.Checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Cyan)
+            }
+            GateState.NeedKey -> Column(
+                Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                AnimatedLogo(84.dp)
+                Spacer(Modifier.height(12.dp))
+                ShimmerTitle("ZAYA", 30.sp)
+                Spacer(Modifier.height(20.dp))
+                Column(Modifier.fillMaxWidth().glass().sheen().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Enter your license key", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(input, { input = it.uppercase() }, singleLine = true,
+                        label = { Text("Your key") }, modifier = Modifier.fillMaxWidth())
+                    if (msg.isNotEmpty()) Text(msg, color = Color(0xFFFF8A80), fontSize = 13.sp)
+                    GlassButton("Activate", Modifier.fillMaxWidth(), primary = true) {
+                        if (input.isNotBlank()) scope.launch { check(input) }
+                    }
+                    Text("One key works on one phone only. Validity starts the moment you activate it.",
+                        color = Color.White.copy(0.6f), fontSize = 11.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth())
                 }
-                Text("Ekta key shudhu ekta phone e cholbe. Meyad key activate korar por theke 3 din.",
-                    color = Color.White.copy(0.6f), fontSize = 11.sp, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(14.dp))
+                GlassChip("♪ Get a key on TikTok") { openUrl(ctx, Config.TIKTOK_URL) }
             }
         }
     }
 }
 
-/** Header e meyad koto baki dekhay */
+/** Shows how much time is left on the key */
 @Composable
 fun ExpiryText() {
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); tick++ } }
-    if (License.isUnlimited()) { Text("Meyad: Unlimited", color = Cyan, fontSize = 12.sp); return }
+    if (License.isUnlimited()) { Text("Validity: Unlimited", color = Cyan, fontSize = 12.sp); return }
     val ms = remember(tick) { License.remainingMs() }
     val d = ms / 86_400_000L
     val h = ms / 3_600_000L % 24
     val m = ms / 60_000L % 60
-    Text("Meyad baki: ${d}d ${h}h ${m}m", color = Cyan, fontSize = 12.sp)
+    Text("Time left: ${d}d ${h}h ${m}m", color = Cyan, fontSize = 12.sp)
 }
 
-/** Telegram join popup: Join chaple Telegram khule, upore ✕ chaple bondho */
+/** Telegram popup: Join opens Telegram, the cross (top right) closes it */
 @Composable
 fun TelegramPopup(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(28.dp)
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
     Dialog(onDismissRequest = onClose) {
-        Box(Modifier.fillMaxWidth().clip(shape).background(Color(0xFF191935)).glass(shape, Cyan)) {
-            Column(Modifier.fillMaxWidth().padding(24.dp, 36.dp, 24.dp, 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Telegram e join koro", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Notun update, key ar support pete amader Telegram e thako.",
-                    color = Color.White.copy(0.75f), fontSize = 13.sp, textAlign = TextAlign.Center)
-                GlassButton("Join", Modifier.fillMaxWidth(), primary = true) {
-                    runCatching {
-                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Config.TELEGRAM_URL))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        AnimatedVisibility(visible,
+            enter = fadeIn(tween(250)) + scaleIn(spring(dampingRatio = 0.5f, stiffness = 300f), initialScale = 0.6f)) {
+            Box(Modifier.fillMaxWidth().clip(shape).background(Color(0xFF191935)).glass(shape, Cyan).sheen()) {
+                Column(Modifier.fillMaxWidth().padding(24.dp, 36.dp, 24.dp, 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("Join us on Telegram", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Get updates, keys and support in our Telegram channel.",
+                        color = Color.White.copy(0.75f), fontSize = 13.sp, textAlign = TextAlign.Center)
+                    GlassButton("Join", Modifier.fillMaxWidth(), primary = true) {
+                        openUrl(ctx, Config.TELEGRAM_URL)
+                        onClose()
                     }
-                    onClose()
                 }
+                Text("✕", color = Color.White.copy(0.8f), fontSize = 20.sp,
+                    modifier = Modifier.align(Alignment.TopEnd).clickable { onClose() }.padding(14.dp))
             }
-            Text("✕", color = Color.White.copy(0.8f), fontSize = 20.sp,
-                modifier = Modifier.align(Alignment.TopEnd).clickable { onClose() }.padding(14.dp))
         }
     }
 }

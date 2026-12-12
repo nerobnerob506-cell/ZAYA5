@@ -22,7 +22,7 @@ object MicMode {
 
     fun start(ctx: Context) {
         if (proc != null) return
-        status = "Start hocche (root)..."; ready = false; logs.clear()
+        status = "Starting (root)..."; ready = false; logs.clear()
         val apk = ctx.applicationInfo.sourceDir
         Thread {
             try {
@@ -32,7 +32,7 @@ object MicMode {
                 proc = p
                 p.inputStream.bufferedReader().forEachLine { line ->
                     addLog(line)
-                    if (line.startsWith("READY")) { ready = true; ui.post { status = "On ✓ (game mic e jabe)" } }
+                    if (line.startsWith("READY")) { ready = true; ui.post { status = "On ✓ (plays into game mic)" } }
                 }
                 p.waitFor()
             } catch (e: Throwable) { addLog("ERROR: ${e.message}") }

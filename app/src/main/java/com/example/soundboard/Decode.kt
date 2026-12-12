@@ -15,7 +15,7 @@ fun decodeAudio(path: String, outRate: Int): ShortArray {
         val f = ex.getTrackFormat(i)
         if (f.getString(MediaFormat.KEY_MIME)!!.startsWith("audio/")) { idx = i; fmt = f; break }
     }
-    require(idx >= 0 && fmt != null) { "audio track nei" }
+    require(idx >= 0 && fmt != null) { "no audio track" }
     ex.selectTrack(idx)
     val codec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!)
     codec.configure(fmt, null, null, 0); codec.start()
