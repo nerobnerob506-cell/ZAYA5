@@ -236,6 +236,18 @@ class FloatingService : Service() {
         }
     }
 
+    /** "My Speaker" button look: purple + ON when active, faint glass + OFF otherwise */
+    private fun styleSpeaker(tv: TextView) {
+        val on = Player.monitor
+        tv.text = if (on) "My Speaker: ON" else "My Speaker: OFF"
+        tv.background = GradientDrawable().apply {
+            cornerRadius = dpf(20)
+            setColor(if (on) 0x66B65CFF else 0x22FFFFFF)
+            setStroke(dp(1), if (on) 0xFFB65CFF.toInt() else 0x88FFFFFF.toInt())
+        }
+        tv.alpha = if (on) 1f else 0.8f
+    }
+
     private fun showBubble() {
         val core = dp(60)
         val box = dp(96)
@@ -379,6 +391,15 @@ class FloatingService : Service() {
             addView(tiktok)
             addView(close, LinearLayout.LayoutParams(dp(28), dp(28)).apply { leftMargin = dp(8) })
         }
+        // "My Speaker": on = you also hear the sound on your phone while it goes into the game mic
+        val speaker = TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = 11f; gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            styleSpeaker(this)
+            setOnClickListener { Player.setMonitor(!Player.monitor); styleSpeaker(this) }
+            pressFeedback(0.92f)
+        }
         val footer = TextView(this).apply {
             text = "©Zayan_tiktok: niyomarco"; setTextColor(Color.WHITE); alpha = 0.4f; textSize = 10f
             gravity = Gravity.CENTER; setPadding(dp(8), dp(4), dp(8), dp(8))
@@ -387,6 +408,9 @@ class FloatingService : Service() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(header)
+            addView(speaker, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = dp(16); bottomMargin = dp(4) })
             addView(ScrollView(context).apply { addView(grid) },
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(footer)
@@ -402,81 +426,4 @@ class FloatingService : Service() {
             addView(SheenView(context), FrameLayout.LayoutParams(-1, -1))
         }
 
-        val p = lp(dp(300), dp(400)).apply { x = bubbleLp.x; y = bubbleLp.y + dp(88) }
-        panel = root
-        wm.addView(root, p)
-
-        // Panel grows out of the bubble with a little overshoot
-        root.pivotX = dpf(30); root.pivotY = 0f
-        root.alpha = 0f; root.scaleX = 0.5f; root.scaleY = 0.5f
-        root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(340)
-            .setInterpolator(OvershootInterpolator(1.3f)).start()
-
-        Player.onChange = { refreshPlaying() }
-        refreshPlaying()
-    }
-
-    private fun refreshPlaying() {
-        itemViews.forEach { (path, h) -> styleItem(h, Player.playing == path) }
-    }
-
-    private fun styleItem(h: ItemHolder, playing: Boolean) {
-        (h.ring.background as GradientDrawable).setStroke(
-            dp(if (playing) 2 else 1), if (playing) 0xFFB65CFF.toInt() else 0xAAFFFFFF.toInt())
-        h.label.setTextColor(if (playing) 0xFFE9D5FF.toInt() else Color.WHITE)
-        h.pulse?.cancel(); h.pulse = null
-        if (playing) {
-            h.pulse = ObjectAnimator.ofPropertyValuesHolder(h.ring,
-                PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.14f),
-                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.14f)).apply {
-                duration = 520; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE
-                interpolator = AccelerateDecelerateInterpolator(); start()
-            }
-        } else { h.ring.scaleX = 1f; h.ring.scaleY = 1f }
-    }
-
-    private fun item(s: Sound): ItemHolder {
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            layoutParams = GridLayout.LayoutParams().apply { width = dp(92); height = dp(104) }
-        }
-        val ring = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL; setColor(0x22FFFFFF); setStroke(dp(1), 0xAAFFFFFF.toInt())
-            }
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-        }
-        val img = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
-            }
-            clipToOutline = true
-            val bm = s.picPath?.let { BitmapFactory.decodeFile(it) }
-            if (bm != null) setImageBitmap(bm) else setImageResource(R.drawable.logo)
-        }
-        ring.addView(img, FrameLayout.LayoutParams(dp(54), dp(54)))
-        val tv = TextView(this).apply {
-            text = s.name; setTextColor(Color.WHITE); textSize = 11f
-            gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(4), dp(4), dp(4), 0)
-        }
-        col.addView(ring, LinearLayout.LayoutParams(dp(60), dp(60))); col.addView(tv)
-        col.setOnClickListener { Player.play(s.audioPath) }   // tap = play, tap again = stop
-        col.pressFeedback()
-        return ItemHolder(col, ring, tv)
-    }
-
-    override fun onDestroy() {
-        handler.removeCallbacks(licenseCheck)
-        Player.onChange = null
-        animators.forEach { it.cancel() }; animators.clear()
-        itemViews.values.forEach { it.pulse?.cancel() }; itemViews.clear()
-        if (::wm.isInitialized) {
-            panel?.let { runCatching { wm.removeView(it) } }
-            if (::bubble.isInitialized) runCatching { wm.removeView(bubble) }
-        }
-        Player.stop()
-        super.onDestroy()
-    }
-}
+        val p
