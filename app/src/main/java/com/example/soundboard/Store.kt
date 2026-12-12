@@ -88,5 +88,12 @@ object Store {
             while (true) {
                 val size = ex.readSampleData(buf, 0)
                 if (size < 0) break
-                info.set(0, size, ex.sampleTime,
-                    if (ex.sa
+                info.set(0, size, ex.sampleTime, MediaCodec.BUFFER_FLAG_KEY_FRAME)
+                mux.writeSampleData(t, buf, info)
+                ex.advance()
+            }
+            mux.stop(); mux.release(); ex.release()
+            true
+        }
+    } catch (e: Exception) { false }
+}
