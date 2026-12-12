@@ -22,7 +22,7 @@ object Player {
     /** Floating window listens here (always called on the main thread). */
     @Volatile var onChange: (() -> Unit)? = null
 
-    private fun setPlaying(p: String?) {
+    private fun publish(p: String?) {
         val apply = Runnable { playing = p; onChange?.invoke() }
         if (Looper.myLooper() == Looper.getMainLooper()) apply.run() else ui.post(apply)
     }
@@ -38,9 +38,9 @@ object Player {
     }
 
     private fun started(path: String) {
-        setPlaying(path)
+        publish(path)
         clearTask?.let { ui.removeCallbacks(it) }
-        val r = Runnable { if (playing == path) setPlaying(null) }
+        val r = Runnable { if (playing == path) publish(null) }
         clearTask = r
         ui.postDelayed(r, duration(path) + 250)
     }
@@ -57,7 +57,7 @@ object Player {
             setDataSource(path)
             setOnCompletionListener {
                 it.release()
-                if (mp === it) { mp = null; if (playing == path) setPlaying(null) }
+                if (mp === it) { mp = null; if (playing == path) publish(null) }
             }
             prepare(); start()
         }
@@ -68,6 +68,6 @@ object Player {
         if (MicMode.ready) MicMode.send("STOP")
         mp?.runCatching { stop(); release() }; mp = null
         clearTask?.let { ui.removeCallbacks(it) }; clearTask = null
-        setPlaying(null)
+        publish(null)
     }
 }
