@@ -6,5 +6,5 @@ object Config {
     const val TELEGRAM_URL = "https://t.me/YOUR_CHANNEL"
 
     /** Firebase Realtime Database URL (last e / debe na) */
-    const val FIREBASE_DB_URL = "https://YOUR-PROJECT-default-rtdb.asia-southeast1.firebasedatabase.app"
+    const val FIREBASE_DB_URL = "https://zaya-9be3c-default-rtdb.asia-southeast1.firebasedatabase.app"
 }
