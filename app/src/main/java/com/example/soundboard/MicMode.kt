@@ -42,4 +42,13 @@ object MicMode {
     }
 
     fun stop() {
-        send("QUIT")
+        io.execute { try { proc?.destroy() } catch (_: Throwable) {} }
+    }
+
+    fun send(cmd: String) {
+        io.execute {
+            try { proc?.outputStream?.apply { write((cmd + "\n").toByteArray()); flush() } }
+            catch (e: Throwable) { addLog("send fail: ${e.message}") }
+        }
+    }
+}
