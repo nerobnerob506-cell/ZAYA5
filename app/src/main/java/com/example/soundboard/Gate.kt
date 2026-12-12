@@ -88,7 +88,7 @@ fun LicenseGate(content: @Composable () -> Unit) {
                 GlassButton("Activate", Modifier.fillMaxWidth(), primary = true) {
                     if (input.isNotBlank()) scope.launch { check(input) }
                 }
-                Text("Ekta key shudhu ekta phone e cholbe. Meyad key activate korar por theke 4 din.",
+                Text("Ekta key shudhu ekta phone e cholbe. Meyad key activate korar por theke 3 din.",
                     color = Color.White.copy(0.6f), fontSize = 11.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth())
             }

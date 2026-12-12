@@ -91,7 +91,7 @@ object License {
         if (!o.has("device")) {
             // Prothom bar activate: ei phone er sathe key bendhe felo
             val put = JSONObject()
-                .put("days", o.optInt("days", 4))
+                .put("days", o.optInt("days", 3))
                 .put("device", me)
                 .put("activatedAt", JSONObject().put(".sv", "timestamp"))
             http("PUT", key, put.toString())   // onno phone age korle rules eta reject korbe, tai niche abar pori
@@ -104,7 +104,7 @@ object License {
             return LicenseResult.Fail("Ei key onno phone e use hoye gese", clearKey = true)
         if (!o.has("activatedAt")) return LicenseResult.Fail("Activate hoyni, abar chesta koro")
 
-        val expiry = o.getLong("activatedAt") + o.optInt("days", 4) * DAY_MS
+        val expiry = o.getLong("activatedAt") + o.optInt("days", 3) * DAY_MS
         val now = r.serverTime
         if (now <= 0L) return LicenseResult.Fail("Server er shomoy pawa jayni, abar chesta koro")
         val remaining = expiry - now

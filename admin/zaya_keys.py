@@ -3,7 +3,7 @@
 ZAYA key tool (shudhu tumi chalabe, app e dukbe na)
 
   python zaya_keys.py gen 100            # 100 ta key banay, keys_*.txt (tomar jonno) + keys_*.json
-  python zaya_keys.py gen 100 --days 4 --upload   # banay ar sathe sathei Firebase e upload kore
+  python zaya_keys.py gen 100 --days 3 --upload   # banay ar sathe sathei Firebase e upload kore
   python zaya_keys.py upload keys_XXXX.json       # age banano key upload
   python zaya_keys.py status                      # kon key unused / used / expired
   python zaya_keys.py revoke ZAYA-XXXX-XXXX-XXXX  # key batil
@@ -118,7 +118,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     sp = p.add_subparsers(dest="c", required=True)
     g = sp.add_parser("gen"); g.add_argument("count", type=int)
-    g.add_argument("--days", type=int, default=4); g.add_argument("--prefix", default="ZAYA")
+    g.add_argument("--days", type=int, default=3); g.add_argument("--prefix", default="ZAYA")
     g.add_argument("--out", default=os.path.join(HERE, "generated")); g.add_argument("--upload", action="store_true")
     g.set_defaults(f=cmd_gen)
     u = sp.add_parser("upload"); u.add_argument("file"); u.set_defaults(f=lambda a: upload(a.file))
