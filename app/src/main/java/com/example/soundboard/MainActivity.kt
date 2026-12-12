@@ -15,6 +15,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,15 +23,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.sin
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,9 +56,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                GlassBackground {
-                    LicenseGate { App() }
-                    CreditFooter(Modifier.align(Alignment.BottomCenter))
+                ProvideClock {
+                    GlassBackground {
+                        LicenseGate { App() }
+                        CreditFooter(Modifier.align(Alignment.BottomCenter))
+                    }
                 }
             }
         }
@@ -73,11 +81,14 @@ fun App() {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             // Header
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AnimatedLogo(60.dp)
-                Spacer(Modifier.width(12.dp))
+                AnimatedLogo(84.dp)
+                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     ShimmerTitle("ZAYA", 26.sp)
-                    Text(if (sounds.size == 1) "1 sound" else "${sounds.size} sounds",
+                    val ver = remember {
+                        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
+                    }
+                    Text((if (sounds.size == 1) "1 sound" else "${sounds.size} sounds") + "  \u00B7  v$ver",
                         color = Color.White.copy(0.65f), fontSize = 13.sp)
                     ExpiryText()
                 }
@@ -86,7 +97,7 @@ fun App() {
             Spacer(Modifier.height(16.dp))
 
             // Control card
-            Column(Modifier.fillMaxWidth().glass().sheen().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(36.dp)).sheen().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassButton("Start Floating", Modifier.weight(1f), primary = true) {
                         if (!Settings.canDrawOverlays(ctx)) {
@@ -118,11 +129,11 @@ fun App() {
             if (sounds.isEmpty()) Text("No sounds yet.\nTap + to add audio or video.",
                 color = Color.White.copy(0.7f), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
             LazyVerticalGrid(GridCells.Fixed(3), Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 110.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                contentPadding = PaddingValues(bottom = 120.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(sounds, key = { _, s -> s.id }) { i, s ->
-                    SoundCard(s, i, onPlay = { Player.play(s.audioPath) }, onDelete = {
+                    SoundOrb(s, i, onPlay = { Player.play(s.audioPath) }, onDelete = {
                         if (Player.playing == s.audioPath) Player.stop()
                         Store.delete(ctx, s); sounds = Store.load(ctx)
                     })
@@ -172,45 +183,68 @@ fun App() {
     }
 }
 
+/** A sound is a round liquid-glass orb with an atom of electrons around it. No boxes. */
 @Composable
-fun SoundCard(s: Sound, index: Int, onPlay: () -> Unit, onDelete: () -> Unit) {
+fun SoundOrb(s: Sound, index: Int, onPlay: () -> Unit, onDelete: () -> Unit) {
+    val clock = LocalClock.current
     val playing = Player.playing == s.audioPath
 
-    // Pop-in entrance, one card after another
+    // Pop-in entrance, one orb after another
     var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay((index * 45L).coerceAtMost(500L)); shown = true }
+    LaunchedEffect(Unit) { delay((index * 55L).coerceAtMost(600L)); shown = true }
     val enter by animateFloatAsState(if (shown) 1f else 0f,
-        spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow), label = "enter")
-    val tint by animateColorAsState(if (playing) Cyan else Color.White, tween(350), label = "tint")
+        spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessLow), label = "enter")
+    val glow by animateFloatAsState(if (playing) 1f else 0f, tween(450), label = "glow")
+    val phase = index * 0.9f
 
-    Box(Modifier.fillMaxWidth()
+    Column(Modifier.fillMaxWidth()
         .graphicsLayer {
+            // jelly wobble + slow floating, like a drop of liquid
+            val t = clock.value
+            val w = sin(t * 2.2f + phase) * 0.028f
+            val sc = 0.6f + 0.4f * enter
+            scaleX = sc * (1f + w); scaleY = sc * (1f - w)
             alpha = enter.coerceIn(0f, 1f)
-            val sc = 0.7f + 0.3f * enter
-            scaleX = sc; scaleY = sc
-            translationY = (1f - enter) * 60f
+            translationY = (1f - enter) * 70f + sin(t * 1.3f + phase) * 3.dp.toPx()
         }
-        .bounceClick(onPlay)
-        .glass(tint = tint)
-        .padding(10.dp)) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
-                if (playing) PulseRings(Modifier.fillMaxSize())
-                val bm = remember(s.picPath) { s.picPath?.let { BitmapFactory.decodeFile(it) } }
-                val ringColor by animateColorAsState(if (playing) Cyan else Color.White.copy(0.7f), tween(300), label = "ring")
-                val ring = Modifier.size(66.dp).clip(CircleShape).border(if (playing) 2.5.dp else 1.5.dp, ringColor, CircleShape)
-                if (bm != null) Image(bm.asImageBitmap(), null, ring, contentScale = ContentScale.Crop)
-                else Box(ring.background(Brush.linearGradient(listOf(Violet, Cyan))), contentAlignment = Alignment.Center) {
+        .bounceClick(onPlay),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(100.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val t = clock.value
+                val m = size.minDimension
+                drawCircle(Brush.radialGradient(listOf(Cyan.copy(0.20f + 0.35f * glow), Color.Transparent),
+                    center = center, radius = m * 0.55f), radius = m * 0.55f, center = center)
+                drawAtom(center, m * 0.49f, m * 0.18f, t, 1.4f + 3.2f * glow, 0.55f + 0.45f * glow,
+                    0.16f + 0.22f * glow, 2.1.dp.toPx())
+                if (glow > 0.01f) for (k in 0..1) {
+                    val q = (t * 0.8f + k * 0.5f) % 1f
+                    drawCircle(Cyan.copy((1f - q) * 0.6f * glow), 34.dp.toPx() + q * 14.dp.toPx(), center,
+                        style = Stroke(2.dp.toPx()))
+                }
+            }
+            val bm = remember(s.picPath) { s.picPath?.let { BitmapFactory.decodeFile(it) } }
+            val ringColor by animateColorAsState(if (playing) Cyan else Color.White.copy(0.75f), tween(300), label = "ring")
+            Box(Modifier.size(66.dp).clip(CircleShape)
+                .border(if (playing) 2.5.dp else 1.5.dp, ringColor, CircleShape)
+                .drawWithContent {
+                    drawContent()
+                    drawCircle(Brush.radialGradient(listOf(Color.White.copy(0.5f), Color.Transparent),
+                        center = Offset(size.width * 0.3f, size.height * 0.24f), radius = size.width * 0.55f))
+                }, contentAlignment = Alignment.Center) {
+                if (bm != null) Image(bm.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Violet, Cyan))), contentAlignment = Alignment.Center) {
                     Text(s.name.take(1).uppercase(), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                if (playing) { Equalizer(color = Cyan); Spacer(Modifier.width(5.dp)) }
-                Text(s.name, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp).size(20.dp).clip(CircleShape)
+                .background(Color.Black.copy(0.35f)).clickable { onDelete() }, contentAlignment = Alignment.Center) {
+                Text("\u2715", color = Color.White.copy(0.75f), fontSize = 9.sp)
             }
         }
-        Text("✕", color = Color.White.copy(0.6f), fontSize = 12.sp,
-            modifier = Modifier.align(Alignment.TopEnd).clickable { onDelete() }.padding(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            if (playing) { Equalizer(color = Cyan); Spacer(Modifier.width(5.dp)) }
+            Text(s.name, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }

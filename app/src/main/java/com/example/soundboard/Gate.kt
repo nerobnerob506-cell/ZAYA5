@@ -82,7 +82,7 @@ fun LicenseGate(content: @Composable () -> Unit) {
                 Modifier.fillMaxSize().systemBarsPadding().padding(24.dp),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                AnimatedLogo(84.dp)
+                AnimatedLogo(120.dp)
                 Spacer(Modifier.height(12.dp))
                 ShimmerTitle("ZAYA", 30.sp)
                 Spacer(Modifier.height(20.dp))

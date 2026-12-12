@@ -22,16 +22,18 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -40,6 +42,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 
 val Cyan = Color(0xFFB65CFF)
 val Violet = Color(0xFF6A2BFF)
@@ -52,7 +57,39 @@ fun openUrl(ctx: Context, url: String) {
     }
 }
 
-/** Animated dark gradient with slowly drifting colour blobs = liquid background */
+// ---------------------------------------------------------------------------------------------
+// One shared animation clock (seconds). Everything that moves reads it in the DRAW phase only,
+// so the whole screen animates smoothly without recomposing.
+// ---------------------------------------------------------------------------------------------
+val LocalClock = compositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
+
+@Composable
+fun ProvideClock(content: @Composable () -> Unit) {
+    val clock = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = withFrameNanos { it }
+        while (true) withFrameNanos { clock.floatValue = ((it - start) / 1_000_000_000f) % 3600f }
+    }
+    CompositionLocalProvider(LocalClock provides clock) { content() }
+}
+
+/** Atom: three tilted orbits with an electron racing around each one */
+fun DrawScope.drawAtom(c: Offset, rx: Float, ry: Float, t: Float, speed: Float, glow: Float, orbitAlpha: Float, dot: Float) {
+    val cols = listOf(Cyan, Teal, Color(0xFFF0ABFC))
+    for (k in 0 until 3) {
+        rotate(degrees = k * 60f, pivot = c) {
+            drawOval(Color.White.copy(orbitAlpha), Offset(c.x - rx, c.y - ry), Size(rx * 2f, ry * 2f),
+                style = Stroke(dot * 0.45f))
+            val ph = t * speed * (1f + 0.22f * k) + k * 2.1f
+            val e = Offset(c.x + rx * cos(ph), c.y + ry * sin(ph))
+            drawCircle(cols[k].copy(0.16f * glow), dot * 3.6f, e)
+            drawCircle(cols[k].copy(0.45f * glow), dot * 2.0f, e)
+            drawCircle(Color.White, dot, e)
+        }
+    }
+}
+
+/** Animated dark gradient with drifting colour blobs and tiny floating sparkles */
 @Composable
 fun GlassBackground(content: @Composable BoxScope.() -> Unit) {
     val t = rememberInfiniteTransition(label = "bg")
@@ -64,6 +101,7 @@ fun GlassBackground(content: @Composable BoxScope.() -> Unit) {
         Blob(Cyan, 280.dp, (180 - 140 * a).dp, (280 + 100 * a).dp)
         Blob(Pink, 260.dp, (-60 + 100 * a).dp, (560 - 120 * a).dp)
         Blob(Teal, 200.dp, (200 - 180 * b).dp, (60 + 420 * b).dp, 0.28f)
+        Sparkles()
         content()
     }
 }
@@ -71,6 +109,24 @@ fun GlassBackground(content: @Composable BoxScope.() -> Unit) {
 @Composable
 private fun Blob(c: Color, size: Dp, x: Dp, y: Dp, alpha: Float = 0.55f) {
     Box(Modifier.offset(x, y).size(size).blur(90.dp).background(c.copy(alpha = alpha), CircleShape))
+}
+
+@Composable
+private fun Sparkles() {
+    val clock = LocalClock.current
+    val p = remember { val r = Random(7); List(32) { FloatArray(8) { r.nextFloat() } } }
+    Canvas(Modifier.fillMaxSize()) {
+        val t = clock.value
+        p.forEach { s ->
+            val x = (0.04f + 0.92f * s[0] + 0.05f * sin(t * (0.3f + s[4] * 0.5f) + s[6] * 6.28f)) * size.width
+            val y = (0.03f + 0.94f * s[1] + 0.05f * cos(t * (0.25f + s[5] * 0.5f) + s[6] * 6.28f)) * size.height
+            val tw = 0.5f + 0.5f * sin(t * (1f + s[7] * 2f) + s[6] * 6.28f)
+            val r = (0.8f + 1.6f * s[2]).dp.toPx()
+            val c = if (s[3] < 0.5f) Color.White else Cyan
+            drawCircle(c.copy(0.10f * tw), r * 3.5f, Offset(x, y))
+            drawCircle(c.copy(0.25f + 0.5f * tw), r, Offset(x, y))
+        }
+    }
 }
 
 /** Liquid glass: translucent fill, top shine, glint, soft bottom shade and a bright edge */
@@ -145,19 +201,22 @@ fun ShimmerTitle(text: String, size: TextUnit = 26.sp) {
     Text(text, style = TextStyle(brush = brush, fontSize = size, fontWeight = FontWeight.Bold))
 }
 
-/** Floating add button with a breathing glow */
+/** Floating add button with a breathing glow and tiny electrons circling it */
 @Composable
 fun AddFab(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val clock = LocalClock.current
     val t = rememberInfiniteTransition(label = "fab")
     val glow by t.animateFloat(0.20f, 0.65f,
         infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "g")
-    Box(modifier.bounceClick(onClick).size(66.dp)
-        .drawBehind {
-            drawCircle(Brush.radialGradient(listOf(Cyan.copy(glow), Color.Transparent)), radius = size.minDimension * 0.95f)
+    Box(modifier.bounceClick(onClick).size(78.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(Brush.radialGradient(listOf(Cyan.copy(glow), Color.Transparent), center = center,
+                radius = size.minDimension * 0.62f), radius = size.minDimension * 0.62f, center = center)
+            drawAtom(center, size.minDimension * 0.49f, size.minDimension * 0.17f, clock.value, 2.4f, 1f, 0.22f, 1.8.dp.toPx())
         }
-        .glass(CircleShape, Cyan).sheen(3600),
-        contentAlignment = Alignment.Center) {
-        Text("+", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Light)
+        Box(Modifier.size(58.dp).glass(CircleShape, Cyan).sheen(3600), contentAlignment = Alignment.Center) {
+            Text("+", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Light)
+        }
     }
 }
 
@@ -191,42 +250,20 @@ fun Equalizer(modifier: Modifier = Modifier, color: Color = Color.White) {
     }
 }
 
-/** Two rings that ripple outwards from the avatar while playing */
+/** Logo as the nucleus of an atom: glowing core, three orbits, electrons racing around */
 @Composable
-fun PulseRings(modifier: Modifier = Modifier) {
-    val t = rememberInfiniteTransition(label = "pulse")
-    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearOutSlowInEasing)), label = "p")
-    Canvas(modifier) {
-        val r0 = 33.dp.toPx()
-        for (k in 0..1) {
-            val q = (p + k * 0.5f) % 1f
-            drawCircle(Cyan.copy(alpha = (1f - q) * 0.65f), radius = r0 + q * 10.dp.toPx(), style = Stroke(2.dp.toPx()))
+fun AnimatedLogo(dpSize: Dp) {
+    val clock = LocalClock.current
+    Box(Modifier.size(dpSize), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val m = size.minDimension
+            drawCircle(Brush.radialGradient(listOf(Cyan.copy(0.38f), Color.Transparent), center = center,
+                radius = m * 0.5f), radius = m * 0.5f, center = center)
+            drawAtom(center, m * 0.5f, m * 0.19f, clock.value, 2.2f, 1f, 0.30f, 2.4.dp.toPx())
         }
-    }
-}
-
-/** Logo: pulse + spinning glass border + shine sweep */
-@Composable
-fun AnimatedLogo(size: Dp) {
-    val t = rememberInfiniteTransition(label = "logo")
-    val rot by t.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(5000, easing = LinearEasing)), label = "r")
-    val sc by t.animateFloat(1f, 1.06f, infiniteRepeatable(tween(2000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "s")
-    val shine by t.animateFloat(0f, 1f, infiniteRepeatable(tween(3500, easing = LinearEasing)), label = "sh")
-    val shape = RoundedCornerShape(16.dp)
-    Box(Modifier.size(size).scale(sc).drawBehind {
-        val c = center; val r = this.size.minDimension / 2
-        val dx = kotlin.math.cos(rot) * r; val dy = kotlin.math.sin(rot) * r
-        drawRoundRect(
-            Brush.linearGradient(listOf(Cyan, Color.White, Violet, Cyan),
-                start = Offset(c.x + dx, c.y + dy), end = Offset(c.x - dx, c.y - dy)),
-            cornerRadius = CornerRadius(16.dp.toPx()),
-            style = Stroke(width = 2.5.dp.toPx()))
-    }.padding(3.dp).clip(shape).drawWithContent {
-        drawContent()
-        val x = this.size.width * (shine * 2.4f - 0.9f)
-        drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(0.35f), Color.Transparent),
-            start = Offset(x, 0f), end = Offset(x + this.size.width * 0.45f, this.size.height)))
-    }) {
-        Image(painterResource(R.drawable.logo), null, Modifier.fillMaxSize())
+        Box(Modifier.size(dpSize * 0.56f).clip(CircleShape)
+            .border(1.5.dp, Brush.linearGradient(listOf(Color.White.copy(0.9f), Cyan, Color.White.copy(0.2f))), CircleShape)) {
+            Image(painterResource(R.drawable.logo), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
     }
 }
