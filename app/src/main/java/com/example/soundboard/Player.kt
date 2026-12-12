@@ -19,6 +19,10 @@ object Player {
     var playing by mutableStateOf<String?>(null)
         private set
 
+    /** "My Speaker": when on (and Mic mode is on), sounds also play on this phone while going into the game mic. */
+    @Volatile var monitor = false
+        private set
+
     /** Floating window listens here (always called on the main thread). */
     @Volatile var onChange: (() -> Unit)? = null
 
@@ -45,11 +49,8 @@ object Player {
         ui.postDelayed(r, duration(path) + 250)
     }
 
-    /** Tap = play. Tap the same sound again while it plays = stop. */
-    fun play(path: String) {
-        if (playing == path) { stop(); return }
-        if (MicMode.ready) { MicMode.send("PLAY $path"); started(path); return }   // Mic mode on: goes into the game mic
-        mp?.runCatching { stop(); release() }; mp = null
+    /** Plays the sound on this phone (speaker / earphone). */
+    private fun startLocal(path: String) {
         mp = MediaPlayer().apply {
             setAudioAttributes(AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -61,6 +62,25 @@ object Player {
             }
             prepare(); start()
         }
+    }
+
+    /** My Speaker on/off. Turning it off while Mic mode is on silences the local sound right away. */
+    fun setMonitor(on: Boolean) {
+        monitor = on
+        if (!on && MicMode.ready) { mp?.runCatching { stop(); release() }; mp = null }
+    }
+
+    /** Tap = play. Tap the same sound again while it plays = stop. */
+    fun play(path: String) {
+        if (playing == path) { stop(); return }
+        mp?.runCatching { stop(); release() }; mp = null
+        if (MicMode.ready) {
+            MicMode.send("PLAY $path")                          // Mic mode on: goes into the game mic
+            if (monitor) runCatching { startLocal(path) }       // My Speaker on: you hear it too
+            started(path)
+            return
+        }
+        startLocal(path)
         started(path)
     }
 
