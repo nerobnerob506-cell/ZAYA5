@@ -108,18 +108,4 @@ object MicServer {
             when {
                 line.startsWith("PLAY ") -> play(line.substring(5).trim())
                 line == "STOP" -> { gen++ ; track?.let { try { it.pause(); it.flush(); it.play() } catch (_: Throwable) {} } }
-                line == "QUIT" -> break
-            }
-        }
-        cleanup(); exitProcess(0)
-    }
-
-    private fun play(path: String) {
-        val my = ++gen
-        worker?.join(300)
-        worker = Thread {
-            try {
-                val pcm = cache.getOrPut(path) { decode(path) }
-                val t = track ?: return@Thread
-                var off = 0
-                while (off
+                li
