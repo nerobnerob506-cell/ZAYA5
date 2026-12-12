@@ -9,6 +9,7 @@
         "days": { ".validate": "newData.isNumber()" },
         "device": { ".validate": "newData.isString()" },
         "activatedAt": { ".validate": "newData.isNumber()" },
+        "multi": { ".validate": "newData.isBoolean()" },
         "$other": { ".validate": false }
       }
     }

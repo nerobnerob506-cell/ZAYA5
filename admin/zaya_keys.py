@@ -5,6 +5,7 @@ ZAYA key tool (shudhu tumi chalabe, app e dukbe na)
   python zaya_keys.py gen 100            # 100 ta key banay, keys_*.txt (tomar jonno) + keys_*.json
   python zaya_keys.py gen 100 --days 3 --upload   # banay ar sathe sathei Firebase e upload kore
   python zaya_keys.py upload keys_XXXX.json       # age banano key upload
+  python zaya_keys.py custom ZAYAN --days 0 --multi --upload   # nijer nam er unlimited key
   python zaya_keys.py status                      # kon key unused / used / expired
   python zaya_keys.py revoke ZAYA-XXXX-XXXX-XXXX  # key batil
 
@@ -41,6 +42,19 @@ def cmd_gen(a):
         upload(js)
     else:
         print("Firebase e upload korte:  python zaya_keys.py upload", js)
+
+
+def cmd_custom(a):
+    key = a.name.strip().upper()
+    data = {"days": a.days}
+    if a.multi:
+        data["multi"] = True
+    os.makedirs(a.out, exist_ok=True)
+    js = os.path.join(a.out, f"custom_{key}.json")
+    json.dump({key: data}, open(js, "w"), indent=1)
+    print(f"{key}: {data}  ->  {js}")
+    if a.upload:
+        upload(js)
 
 
 # ---------- Firebase admin (service account) ----------
@@ -121,6 +135,11 @@ if __name__ == "__main__":
     g.add_argument("--days", type=int, default=3); g.add_argument("--prefix", default="ZAYA")
     g.add_argument("--out", default=os.path.join(HERE, "generated")); g.add_argument("--upload", action="store_true")
     g.set_defaults(f=cmd_gen)
+    c_ = sp.add_parser("custom"); c_.add_argument("name")
+    c_.add_argument("--days", type=int, default=0, help="0 = meyad nei")
+    c_.add_argument("--multi", action="store_true", help="jotogulo phone e cholbe")
+    c_.add_argument("--out", default=os.path.join(HERE, "generated")); c_.add_argument("--upload", action="store_true")
+    c_.set_defaults(f=cmd_custom)
     u = sp.add_parser("upload"); u.add_argument("file"); u.set_defaults(f=lambda a: upload(a.file))
     s_ = sp.add_parser("status"); s_.add_argument("--all", action="store_true"); s_.set_defaults(f=cmd_status)
     r = sp.add_parser("revoke"); r.add_argument("key"); r.set_defaults(f=cmd_revoke)

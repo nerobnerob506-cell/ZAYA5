@@ -101,6 +101,7 @@ fun LicenseGate(content: @Composable () -> Unit) {
 fun ExpiryText() {
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); tick++ } }
+    if (License.isUnlimited()) { Text("Meyad: Unlimited", color = Cyan, fontSize = 12.sp); return }
     val ms = remember(tick) { License.remainingMs() }
     val d = ms / 86_400_000L
     val h = ms / 3_600_000L % 24

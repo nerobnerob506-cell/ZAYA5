@@ -23,6 +23,9 @@ object License {
 
     /** Verify howar por ekhane "meyad shesh hobe elapsedRealtime er koto te" ta rakha hoy (memory te, disk e na) */
     @Volatile private var expiryElapsed = 0L
+    @Volatile private var unlimited = false
+
+    fun isUnlimited() = unlimited && isActive()
 
     fun isActive() = SystemClock.elapsedRealtime() < expiryElapsed
     fun remainingMs() = (expiryElapsed - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
@@ -41,7 +44,7 @@ object License {
     fun deviceId(ctx: Context): String =
         Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
 
-    fun normalize(raw: String) = raw.trim().uppercase().replace(Regex("[^A-Z0-9-]"), "")
+    fun normalize(raw: String) = raw.trim().uppercase().replace(Regex("[^A-Z0-9_-]"), "")
 
     private class Resp(val code: Int, val body: String, val serverTime: Long)
 
@@ -68,7 +71,7 @@ object License {
     /** Blocking. Background thread / Dispatchers.IO theke chalao. */
     fun verify(ctx: Context, rawKey: String): LicenseResult {
         val key = normalize(rawKey)
-        if (key.length < 8) return LicenseResult.Fail("Key ta thik nei")
+        if (key.length < 4) return LicenseResult.Fail("Key ta thik nei")
         val result = try {
             doVerify(ctx, key)
         } catch (e: java.io.IOException) {
@@ -88,7 +91,8 @@ object License {
         if (r.body.trim() == "null") return LicenseResult.Fail("Key bhul", clearKey = true)
 
         var o = JSONObject(r.body)
-        if (!o.has("device")) {
+        val multi = o.optBoolean("multi", false)   // multi = jotogulo phone e cholbe, device bandha hobe na
+        if (!multi && !o.has("device")) {
             // Prothom bar activate: ei phone er sathe key bendhe felo
             val put = JSONObject()
                 .put("days", o.optInt("days", 3))
@@ -100,16 +104,29 @@ object License {
             o = JSONObject(r.body)
         }
 
+        val days = o.optInt("days", 3)
+        if (days <= 0) {
+            // Unlimited key: meyad nei (multi hole onno phone e-o cholbe)
+            if (!multi && o.optString("device") != me)
+                return LicenseResult.Fail("Ei key onno phone e use hoye gese", clearKey = true)
+            unlimited = true
+            expiryElapsed = SystemClock.elapsedRealtime() + Long.MAX_VALUE / 4
+            saveKey(ctx, key)
+            return LicenseResult.Ok(Long.MAX_VALUE / 4)
+        }
+        if (multi) return LicenseResult.Fail("Key setup bhul (multi key er days 0 hote hobe)", clearKey = true)
+
         if (o.optString("device") != me)
             return LicenseResult.Fail("Ei key onno phone e use hoye gese", clearKey = true)
         if (!o.has("activatedAt")) return LicenseResult.Fail("Activate hoyni, abar chesta koro")
 
-        val expiry = o.getLong("activatedAt") + o.optInt("days", 3) * DAY_MS
+        val expiry = o.getLong("activatedAt") + days * DAY_MS
         val now = r.serverTime
         if (now <= 0L) return LicenseResult.Fail("Server er shomoy pawa jayni, abar chesta koro")
         val remaining = expiry - now
         if (remaining <= 0L) return LicenseResult.Fail("Key er meyad shesh", clearKey = true)
 
+        unlimited = false
         expiryElapsed = SystemClock.elapsedRealtime() + remaining
         saveKey(ctx, key)
         return LicenseResult.Ok(remaining)
