@@ -7,7 +7,9 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.view.*
 import android.widget.*
 
@@ -16,6 +18,16 @@ class FloatingService : Service() {
     private lateinit var bubble: FrameLayout
     private lateinit var bubbleLp: WindowManager.LayoutParams
     private var panel: View? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var ticks = 0
+    private val licenseCheck = object : Runnable {
+        override fun run() {
+            // Key er meyad shesh / batil hole bubble o mic mode bondho
+            if (!License.isActive()) { MicMode.stop(); stopSelf(); return }
+            if (++ticks % 10 == 0) License.recheckAsync(this@FloatingService)
+            handler.postDelayed(this, 60_000)
+        }
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun dpf(v: Int) = v * resources.displayMetrics.density
@@ -29,8 +41,10 @@ class FloatingService : Service() {
         startForeground(1, Notification.Builder(this, "sb")
             .setContentTitle("ZAYA cholche")
             .setSmallIcon(android.R.drawable.ic_media_play).build())
+        if (!License.isActive()) { stopSelf(); return }   // valid key chhara chalbe na
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         showBubble()
+        handler.postDelayed(licenseCheck, 60_000)
     }
 
     private fun lp(w: Int, h: Int) = WindowManager.LayoutParams(
@@ -140,8 +154,11 @@ class FloatingService : Service() {
     }
 
     override fun onDestroy() {
-        panel?.let { wm.removeView(it) }
-        wm.removeView(bubble)
+        handler.removeCallbacks(licenseCheck)
+        if (::wm.isInitialized) {
+            panel?.let { wm.removeView(it) }
+            if (::bubble.isInitialized) wm.removeView(bubble)
+        }
         Player.stop()
         super.onDestroy()
     }

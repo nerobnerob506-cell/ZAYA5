@@ -1,0 +1,16 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "keys": {
+      "$key": {
+        ".read": true,
+        ".write": "data.exists() && !data.child('device').exists() && newData.hasChildren(['days','device','activatedAt']) && newData.child('device').isString() && newData.child('device').val().length < 80 && newData.child('activatedAt').val() == now && newData.child('days').val() == data.child('days').val()",
+        "days": { ".validate": "newData.isNumber()" },
+        "device": { ".validate": "newData.isString()" },
+        "activatedAt": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

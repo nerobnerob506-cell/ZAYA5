@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,7 +42,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { MaterialTheme(colorScheme = darkColorScheme()) { GlassBackground { App() } } }
+        setContent { MaterialTheme(colorScheme = darkColorScheme()) { GlassBackground { LicenseGate { App() } } } }
     }
 }
 
@@ -51,6 +52,7 @@ fun App() {
     val scope = rememberCoroutineScope()
     var sounds by remember { mutableStateOf(Store.load(ctx)) }
     var pending by remember { mutableStateOf<Uri?>(null) }
+    var showTelegram by rememberSaveable { mutableStateOf(true) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pending = it }
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -63,6 +65,7 @@ fun App() {
                 Column {
                     Text("ZAYA", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                     Text("${sounds.size} sound", color = Color.White.copy(0.65f), fontSize = 13.sp)
+                    ExpiryText()
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -118,6 +121,8 @@ fun App() {
             Text("+", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Light)
         }
     }
+
+    if (showTelegram) TelegramPopup { showTelegram = false }
 
     pending?.let { uri ->
         var name by remember { mutableStateOf("") }
