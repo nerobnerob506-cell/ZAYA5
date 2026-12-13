@@ -104,6 +104,18 @@ object License {
             o = JSONObject(r.body)
         }
 
+        if (multi && o.optInt("days", 3) > 0 && !o.has("activatedAt")) {
+            // Shared timed key: the clock starts when the FIRST phone uses it, all phones share the same end time
+            val put = JSONObject()
+                .put("days", o.optInt("days", 3))
+                .put("multi", true)
+                .put("activatedAt", JSONObject().put(".sv", "timestamp"))
+            http("PUT", key, put.toString())   // if another phone was first, rules reject this and we just read its time
+            r = http("GET", key)
+            if (r.code != 200 || r.body.trim() == "null") return LicenseResult.Fail("Activation failed, please try again")
+            o = JSONObject(r.body)
+        }
+
         val days = o.optInt("days", 3)
         if (days <= 0) {
             // Unlimited key: meyad nei (multi hole onno phone e-o cholbe)
@@ -114,9 +126,8 @@ object License {
             saveKey(ctx, key)
             return LicenseResult.Ok(Long.MAX_VALUE / 4)
         }
-        if (multi) return LicenseResult.Fail("Invalid key setup", clearKey = true)
 
-        if (o.optString("device") != me)
+        if (!multi && o.optString("device") != me)
             return LicenseResult.Fail("This key is already used on another phone", clearKey = true)
         if (!o.has("activatedAt")) return LicenseResult.Fail("Activation failed, please try again")
 

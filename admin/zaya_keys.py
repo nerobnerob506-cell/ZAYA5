@@ -36,7 +36,7 @@ def cmd_gen(a):
     with open(txt, "w") as f:
         f.write("\n".join(keys) + "\n")
     with open(js, "w") as f:
-        json.dump({k: {"days": a.days} for k in keys}, f, indent=1)
+        json.dump({k: ({"days": a.days, "multi": True} if a.multi else {"days": a.days}) for k in keys}, f, indent=1)
     print(f"{len(keys)} ta key ({a.days} din) banano hoyeche:\n  {txt}\n  {js}")
     if a.upload:
         upload(js)
@@ -133,6 +133,7 @@ if __name__ == "__main__":
     sp = p.add_subparsers(dest="c", required=True)
     g = sp.add_parser("gen"); g.add_argument("count", type=int)
     g.add_argument("--days", type=int, default=3); g.add_argument("--prefix", default="ZAYA")
+    g.add_argument("--multi", action="store_true", help="jotogulo phone e cholbe, meyad prothom use theke")
     g.add_argument("--out", default=os.path.join(HERE, "generated")); g.add_argument("--upload", action="store_true")
     g.set_defaults(f=cmd_gen)
     c_ = sp.add_parser("custom"); c_.add_argument("name")
