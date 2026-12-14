@@ -3,25 +3,46 @@
     ".read": false,
     ".write": false,
     "keys": {
+      ".read": "auth != null && auth.token.email == 'admin@zaya.app'",
       "$key": {
         ".read": true,
         ".write": "data.exists() && ((!data.child('multi').exists() && !data.child('device').exists() && newData.hasChildren(['days','device','activatedAt']) && newData.child('device').isString() && newData.child('device').val().length < 80 && newData.child('activatedAt').val() == now && newData.child('days').val() == data.child('days').val()) || (data.child('multi').val() == true && !data.child('activatedAt').exists() && newData.child('multi').val() == true && !newData.child('device').exists() && newData.child('activatedAt').val() == now && newData.child('days').val() == data.child('days').val()))",
-        "days": { ".validate": "newData.isNumber()" },
-        "device": { ".validate": "newData.isString()" },
-        "activatedAt": { ".validate": "newData.isNumber()" },
-        "multi": { ".validate": "newData.isBoolean()" },
+        "days": {
+          ".validate": "newData.isNumber()"
+        },
+        "device": {
+          ".validate": "newData.isString()"
+        },
+        "activatedAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "multi": {
+          ".validate": "newData.isBoolean()"
+        },
         "phones": {
           "$dev": {
             ".write": "root.child('keys').child($key).exists() && $dev.length < 80",
             ".validate": "newData.hasChildren(['model','firstSeen','lastSeen']) && newData.child('lastSeen').val() == now && (data.exists() ? newData.child('firstSeen').val() == data.child('firstSeen').val() : newData.child('firstSeen').val() == now)",
-            "model": { ".validate": "newData.isString() && newData.val().length < 70" },
-            "appVersion": { ".validate": "newData.isString() && newData.val().length < 24" },
-            "firstSeen": { ".validate": "newData.isNumber()" },
-            "lastSeen": { ".validate": "newData.isNumber()" },
-            "$other": { ".validate": false }
+            "model": {
+              ".validate": "newData.isString() && newData.val().length < 70"
+            },
+            "appVersion": {
+              ".validate": "newData.isString() && newData.val().length < 24"
+            },
+            "firstSeen": {
+              ".validate": "newData.isNumber()"
+            },
+            "lastSeen": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
-        "$other": { ".validate": false }
+        "$other": {
+          ".validate": false
+        }
       }
     }
   }

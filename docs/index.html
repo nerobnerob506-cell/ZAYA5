@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>ZAYA control</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: control room. Header with data source, then summary rail, chart + status split, phones, keys. */
+:root {
+  --bg: #f5f3fb;
+  --surface: #ffffff;
+  --surface-2: #efeaf9;
+  --line: #ddd5ee;
+  --fg: #1a1230;
+  --muted: #6b6188;
+  --accent: #6a2bff;
+  --accent-soft: #e6dcff;
+  --good: #0f8a5f;
+  --good-soft: #d6f3e6;
+  --warn: #b26a00;
+  --warn-soft: #fbead0;
+  --bad: #c2304a;
+  --bad-soft: #fbdce2;
+  --info: #2563b0;
+  --info-soft: #dbe8fa;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d0a17; --surface: #171127; --surface-2: #211938; --line: #33284f;
+    --fg: #f1ecff; --muted: #a79cc6; --accent: #b65cff; --accent-soft: #35205a;
+    --good: #43d6a1; --good-soft: #12372b; --warn: #f2b45a; --warn-soft: #3d2c10;
+    --bad: #ff7b92; --bad-soft: #43182a; --info: #7fb2f5; --info-soft: #162b47;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d0a17; --surface: #171127; --surface-2: #211938; --line: #33284f;
+  --fg: #f1ecff; --muted: #a79cc6; --accent: #b65cff; --accent-soft: #35205a;
+  --good: #43d6a1; --good-soft: #12372b; --warn: #f2b45a; --warn-soft: #3d2c10;
+  --bad: #ff7b92; --bad-soft: #43182a; --info: #7fb2f5; --info-soft: #162b47;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body);
+  padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+h1, h2 { font-family: var(--font-display); margin: 0; text-wrap: balance; }
+h1 { font-size: 1.7rem; letter-spacing: -0.01em; }
+h2 { font-size: 1.05rem; }
+.muted { color: var(--muted); }
+.mono { font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; justify-content: space-between; }
+header .src { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+.sample-flag { display: inline-block; background: var(--warn-soft); color: var(--warn); border-radius: 99px; padding: 2px 10px; font-size: 0.75rem; font-weight: 600; margin-right: 6px; }
+.btn { background: var(--accent); color: #fff; border: 0; border-radius: 12px; padding: 11px 18px; font-weight: 600; }
+.btn.ghost { background: var(--surface-2); color: var(--fg); }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.drop { border: 1.5px dashed var(--line); border-radius: 16px; padding: 14px 16px; background: var(--surface); font-size: 0.88rem; color: var(--muted); }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.drop ol { margin: 6px 0 0; padding-left: 20px; }
+.err { color: var(--bad); font-weight: 600; margin-top: 8px; }
+
+.rail { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; min-width: 0; }
+.stat .k { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.stat .v { font-family: var(--font-display); font-size: 2rem; font-weight: 700; line-height: 1.15; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.stat .s { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+.stat.accent .v { color: var(--accent); }
+
+.row2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
+@media (max-width: 760px) { .row2 { grid-template-columns: 1fr; } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; min-width: 0; }
+.panel h2 { margin-bottom: 10px; }
+.chart { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--muted); font-size: 11px; font-family: var(--font-body); }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .bar { fill: var(--accent); }
+.chart .bar.zero { fill: var(--line); }
+.chart .val { fill: var(--fg); font-weight: 600; }
+
+.split { display: flex; height: 14px; border-radius: 99px; overflow: hidden; background: var(--line); }
+.split span { display: block; height: 100%; }
+.legend { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.legend li { display: flex; align-items: center; gap: 10px; font-size: 0.92rem; }
+.legend .dot { width: 10px; height: 10px; border-radius: 99px; flex: none; }
+.legend .n { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.pill { display: inline-block; border-radius: 99px; padding: 2px 10px; font-size: 0.74rem; font-weight: 600; white-space: nowrap; }
+.pill.online { background: var(--good-soft); color: var(--good); }
+.pill.active { background: var(--info-soft); color: var(--info); }
+.pill.unused { background: var(--surface-2); color: var(--muted); }
+.pill.expired { background: var(--bad-soft); color: var(--bad); }
+.pill.unlimited { background: var(--accent-soft); color: var(--accent); }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.toolbar input[type=search] { flex: 1 1 180px; min-width: 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { background: var(--surface-2); border: 1px solid transparent; border-radius: 99px; padding: 7px 13px; font-size: 0.85rem; }
+.tab[aria-pressed="true"] { background: var(--accent); color: #fff; }
+
+.list { display: flex; flex-direction: column; }
+.item { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 11px 2px; border-top: 1px solid var(--line); }
+.item:first-child { border-top: 0; }
+.item .main { min-width: 0; }
+.item .t { font-weight: 600; overflow-wrap: anywhere; }
+.item .sub { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }
+.item .when { font-size: 0.85rem; color: var(--muted); min-width: 0; }
+.keybtn { background: none; border: 0; padding: 0; font-weight: 600; text-align: left; font-family: inherit; color: inherit; overflow-wrap: anywhere; }
+.keybtn:hover { color: var(--accent); }
+@media (max-width: 560px) {
+  .item { grid-template-columns: minmax(0, 1fr) auto; }
+  .item .when { grid-column: 1 / -1; }
+}
+.empty { padding: 22px 4px; color: var(--muted); text-align: center; }
+.more { margin-top: 10px; width: 100%; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+#app[hidden],#login[hidden]{display:none!important}
+</style></head><body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>ZAYA control</h1>
+      <div class="src" id="src">Sign in to see live data.</div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="refreshBtn" type="button" hidden>Refresh</button>
+      <button class="btn ghost" id="outBtn" type="button" hidden>Sign out</button>
+    </div>
+  </header>
+
+  <form class="panel" id="login" autocomplete="on">
+    <h2>Admin sign in</h2>
+    <p class="muted" style="margin:6px 0 12px">Only the owner can open this dashboard.</p>
+    <div class="toolbar" style="margin:0">
+      <input type="password" id="pw" placeholder="Password" autocomplete="current-password" required style="flex:1 1 180px;min-width:0;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:10px 12px">
+      <button class="btn" id="go" type="submit">Sign in</button>
+    </div>
+    <div class="err" id="err" hidden></div>
+  </form>
+
+  <div id="app" hidden style="display:flex;flex-direction:column;gap:20px">
+  <section class="rail" id="rail" aria-label="Summary"></section>
+  <section class="row2">
+    <div class="panel"><h2>New activations, last 14 days</h2><svg class="chart" id="chart" viewBox="0 0 640 200" role="img" aria-label="Activations per day"></svg></div>
+    <div class="panel"><h2>Key status</h2><div class="split" id="split"></div><ul class="legend" id="legend"></ul></div>
+  </section>
+  <section class="panel"><h2>Phones <span class="muted" id="phoneCount"></span></h2><div class="list" id="phones"></div><button class="btn ghost more" id="morePhones" type="button" hidden>Show more</button></section>
+  <section class="panel"><h2>Keys <span class="muted" id="keyCount"></span></h2>
+    <div class="toolbar"><input type="search" id="q" placeholder="Search key, phone or model" aria-label="Search keys"><div class="tabs" id="tabs" role="group" aria-label="Filter keys"></div></div>
+    <div class="list" id="keys"></div><button class="btn ghost more" id="moreKeys" type="button" hidden>Show more</button></section>
+  </div>
+</div>
+<script src="config.js"></script>
+<script>
+(function () {
+  var DAY = 864e5, ONLINE_MS = 15 * 60e3, STORE = 'zaya-dash-v1';
+  var state = { keys: [], phones: [], filter: 'all', q: '', limitKeys: 60, limitPhones: 40, sample: false, asOf: 0, now: Date.now() };
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fmtDate(t) { return t ? new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-'; }
+  function ago(t, now) {
+    if (!t) return 'never';
+    var d = Math.max(0, now - t), m = Math.floor(d / 60e3);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    var h = Math.floor(m / 60);
+    if (h < 24) return h + ' h ago';
+    return Math.floor(h / 24) + ' d ago';
+  }
+  function left(ms) {
+    var d = Math.floor(ms / DAY), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 60e3) % 60;
+    return d > 0 ? d + 'd ' + h + 'h left' : h > 0 ? h + 'h ' + m + 'm left' : m + 'm left';
+  }
+
+  /* ---------- parse the Firebase export ---------- */
+  function parse(raw, now) {
+    var src = raw && raw.keys && typeof raw.keys === 'object' ? raw.keys : raw;
+    if (!src || typeof src !== 'object') throw new Error('This file is not a Firebase export.');
+    var keys = [], phones = [];
+    Object.keys(src).forEach(function (name) {
+      var v = src[name];
+      if (!v || typeof v !== 'object') return;
+      var days = typeof v.days === 'number' ? v.days : 3;
+      var multi = v.multi === true;
+      var plist = [];
+      if (v.phones && typeof v.phones === 'object') {
+        Object.keys(v.phones).forEach(function (id) {
+          var p = v.phones[id] || {};
+          plist.push({ id: id, model: p.model || null, ver: p.appVersion || null, first: p.firstSeen || null, last: p.lastSeen || null });
+        });
+      }
+      if (!multi && v.device && !plist.some(function (p) { return p.id === v.device; })) {
+        plist.push({ id: v.device, model: null, ver: null, first: v.activatedAt || null, last: null });
+      }
+      var activated = typeof v.activatedAt === 'number' ? v.activatedAt : null;
+      var expiry = (activated && days > 0) ? activated + days * DAY : null;
+      var status;
+      if (days <= 0) status = 'unlimited';
+      else if (!activated && !plist.length) status = 'unused';
+      else if (expiry && expiry <= now) status = 'expired';
+      else status = 'active';
+      var k = { key: name, days: days, multi: multi, activated: activated, expiry: expiry, status: status, phones: plist };
+      keys.push(k);
+      plist.forEach(function (p) {
+        var online = !!p.last && now - p.last < ONLINE_MS && status !== 'expired';
+        phones.push({ id: p.id, model: p.model, ver: p.ver, first: p.first, last: p.last, key: k, online: online });
+      });
+    });
+    phones.sort(function (a, b) { return (b.last || b.first || 0) - (a.last || a.first || 0); });
+    keys.sort(function (a, b) { return (b.activated || 0) - (a.activated || 0) || (a.key < b.key ? -1 : 1); });
+    return { keys: keys, phones: phones };
+  }
+
+  /* ---------- sample data (clearly flagged) ---------- */
+  function sample(now) {
+    var models = ['Samsung Galaxy A54', 'Xiaomi Redmi Note 12', 'OnePlus Nord CE 3', 'realme 11 Pro', 'Google Pixel 7', 'Infinix Hot 30', 'POCO X5 Pro'];
+    var out = {}, i, r = 11;
+    function rnd() { r = (r * 9301 + 49297) % 233280; return r / 233280; }
+    for (i = 0; i < 48; i++) {
+      var name = 'DEMO_KEY_' + String(1000 + i);
+      var roll = rnd();
+      if (roll < 0.35) { out[name] = { days: 3 }; continue; }
+      var act = now - Math.floor(rnd() * 5.5 * DAY);
+      var id = ('a1b2c3d4e5f6' + Math.floor(rnd() * 1e9).toString(16)).slice(-16);
+      var o = { days: 3, device: id, activatedAt: act };
+      o.phones = {}; o.phones[id] = { model: models[Math.floor(rnd() * models.length)], appVersion: '2.0', firstSeen: act, lastSeen: act + Math.floor(rnd() * (now - act)) };
+      if (rnd() < 0.18) o.phones[id].lastSeen = now - Math.floor(rnd() * 8 * 60e3);
+      out[name] = o;
+    }
+    out.DEMO_OWNER = { days: 0, multi: true, phones: {
+      p1abc0000000001: { model: 'Samsung Galaxy S23', appVersion: '2.0', firstSeen: now - 9 * DAY, lastSeen: now - 2 * 60e3 },
+      p1abc0000000002: { model: 'Xiaomi 13T', appVersion: '2.0', firstSeen: now - 3 * DAY, lastSeen: now - 5 * 3600e3 } } };
+    return { keys: out };
+  }
+
+  /* ---------- render ---------- */
+  var STATUS_LABEL = { online: 'Online now', active: 'Active', unused: 'Unused', expired: 'Expired', unlimited: 'Unlimited' };
+  function pill(s) { return '<span class="pill ' + s + '">' + STATUS_LABEL[s] + '</span>'; }
+
+  function renderSummary() {
+    var K = state.keys, P = state.phones, now = state.now;
+    var c = { unused: 0, active: 0, expired: 0, unlimited: 0 };
+    K.forEach(function (k) { c[k.status]++; });
+    var online = P.filter(function (p) { return p.online; }).length;
+    var rail = [
+      ['Keys', K.length, 'in the database', ''],
+      ['Phones', P.length, 'logged in so far', 'accent'],
+      ['Online now', online, 'seen in last 15 min', ''],
+      ['Active keys', c.active + c.unlimited, c.unlimited + ' unlimited', ''],
+      ['Unused', c.unused, 'not activated yet', ''],
+      ['Expired', c.expired, 'need a new key', '']
+    ];
+    $('rail').innerHTML = rail.map(function (r) {
+      return '<div class="stat ' + r[3] + '"><div class="k">' + r[0] + '</div><div class="v">' + r[1] + '</div><div class="s">' + r[2] + '</div></div>';
+    }).join('');
+
+    var total = K.length || 1;
+    var seg = [['active', 'Active', 'var(--info)'], ['unlimited', 'Unlimited', 'var(--accent)'], ['unused', 'Unused', 'var(--muted)'], ['expired', 'Expired', 'var(--bad)']];
+    $('split').innerHTML = seg.map(function (s) { return '<span style="width:' + (c[s[0]] / total * 100) + '%;background:' + s[2] + '"></span>'; }).join('');
+    $('legend').innerHTML = seg.map(function (s) {
+      return '<li><span class="dot" style="background:' + s[2] + '"></span>' + s[1] + '<span class="n">' + c[s[0]] + '</span></li>';
+    }).join('');
+  }
+
+  function renderChart() {
+    var K = state.keys, now = state.now, N = 14, days = [], i;
+    var startOfToday = new Date(now); startOfToday.setHours(0, 0, 0, 0);
+    for (i = N - 1; i >= 0; i--) days.push({ t: startOfToday.getTime() - i * DAY, n: 0 });
+    K.forEach(function (k) {
+      if (!k.activated) return;
+      var idx = Math.floor((k.activated - days[0].t) / DAY);
+      if (idx >= 0 && idx < N) days[idx].n++;
+    });
+    var max = Math.max.apply(null, days.map(function (d) { return d.n; }).concat([1]));
+    var top = max <= 4 ? 4 : Math.ceil(max / 4) * 4;
+    var W = 640, H = 200, L = 30, R = 8, T = 16, B = 28, pw = W - L - R, ph = H - T - B, bw = pw / N;
+    var s = '', g;
+    for (g = 0; g <= 4; g++) {
+      var y = T + ph - ph * g / 4;
+      s += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '"/>';
+      s += '<text x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + Math.round(top * g / 4) + '</text>';
+    }
+    days.forEach(function (d, j) {
+      var h = ph * d.n / top, x = L + j * bw + bw * 0.18, w = bw * 0.64, y2 = T + ph - h;
+      s += '<rect class="bar' + (d.n ? '' : ' zero') + '" x="' + x + '" y="' + (d.n ? y2 : T + ph - 2) + '" width="' + w + '" height="' + (d.n ? h : 2) + '" rx="3"/>';
+      if (d.n) s += '<text class="val" x="' + (x + w / 2) + '" y="' + (y2 - 4) + '" text-anchor="middle">' + d.n + '</text>';
+      if (j % 2 === (N - 1) % 2) s += '<text x="' + (x + w / 2) + '" y="' + (H - 8) + '" text-anchor="middle">' + new Date(d.t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + '</text>';
+    });
+    $('chart').innerHTML = s;
+  }
+
+  function phoneStatus(p) { return p.online ? 'online' : p.key.status; }
+
+  function renderPhones() {
+    var P = state.phones, now = state.now;
+    $('phoneCount').textContent = '(' + P.length + ')';
+    if (!P.length) { $('phones').innerHTML = '<div class="empty">No phone has logged in yet.</div>'; $('morePhones').hidden = true; return; }
+    var shown = P.slice(0, state.limitPhones);
+    $('phones').innerHTML = shown.map(function (p) {
+      var model = p.model ? esc(p.model) : 'Model not recorded';
+      var sub = 'ID ' + esc(p.id.slice(0, 6)) + '...' + (p.ver ? ' , app v' + esc(p.ver) : '');
+      return '<div class="item"><div class="main"><div class="t">' + model + '</div><div class="sub">' + sub + '</div></div>' +
+        '<div class="when">Key <strong>' + esc(p.key.key) + '</strong><br>First ' + fmtDate(p.first) + ' , last ' + (p.last ? ago(p.last, now) : 'not recorded') + '</div>' +
+        '<div>' + pill(phoneStatus(p)) + '</div></div>';
+    }).join('');
+    $('morePhones').hidden = P.length <= shown.length;
+  }
+
+  var FILTERS = [['all', 'All'], ['active', 'Active'], ['unused', 'Unused'], ['expired', 'Expired'], ['unlimited', 'Unlimited']];
+  function renderTabs() {
+    var c = { all: state.keys.length };
+    state.keys.forEach(function (k) { c[k.status] = (c[k.status] || 0) + 1; });
+    $('tabs').innerHTML = FILTERS.map(function (f) {
+      return '<button class="tab" type="button" data-f="' + f[0] + '" aria-pressed="' + (state.filter === f[0]) + '">' + f[1] + ' ' + (c[f[0]] || 0) + '</button>';
+    }).join('');
+  }
+
+  function renderKeys() {
+    var now = state.now, q = state.q.trim().toLowerCase();
+    var list = state.keys.filter(function (k) {
+      if (state.filter !== 'all' && k.status !== state.filter) return false;
+      if (!q) return true;
+      return k.key.toLowerCase().indexOf(q) >= 0 || k.phones.some(function (p) { return (p.model || '').toLowerCase().indexOf(q) >= 0 || p.id.toLowerCase().indexOf(q) >= 0; });
+    });
+    $('keyCount').textContent = '(' + list.length + ')';
+    if (!list.length) { $('keys').innerHTML = '<div class="empty">No keys match.</div>'; $('moreKeys').hidden = true; return; }
+    var shown = list.slice(0, state.limitKeys);
+    $('keys').innerHTML = shown.map(function (k) {
+      var who;
+      if (!k.phones.length) who = 'Not used yet';
+      else if (k.phones.length === 1) who = esc(k.phones[0].model || 'Model not recorded');
+      else who = k.phones.length + ' phones';
+      var when;
+      if (k.status === 'unlimited') when = 'No expiry' + (k.multi ? ' , any number of phones' : '');
+      else if (k.status === 'unused') when = k.days + ' days from first use';
+      else if (k.status === 'expired') when = 'Ended ' + fmtDate(k.expiry);
+      else when = left(k.expiry - now) + ' , ends ' + fmtDate(k.expiry);
+      return '<div class="item"><div class="main"><button class="keybtn" type="button" data-copy="' + esc(k.key) + '" title="Copy key">' + esc(k.key) + '</button><div class="sub">' + who + '</div></div>' +
+        '<div class="when mono">' + when + '</div><div>' + pill(k.status) + '</div></div>';
+    }).join('');
+    $('moreKeys').hidden = list.length <= shown.length;
+  }
+
+  function renderAll() {
+    $('src').textContent = 'Live from Firebase , updated ' + fmtDate(Date.now()) + ' , refreshes every 30 s';
+    renderSummary(); renderChart(); renderPhones(); renderTabs(); renderKeys();
+  }
+
+  function setData(raw, asOf, isSample) {
+    state.now = Date.now();
+    var r = parse(raw, state.now);
+    state.keys = r.keys; state.phones = r.phones; state.sample = !!isSample; state.asOf = asOf || 0;
+    state.limitKeys = 60; state.limitPhones = 40;
+    renderAll();
+  }
+
+  $('tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-f]'); if (!b) return;
+    state.filter = b.getAttribute('data-f'); state.limitKeys = 60; renderTabs(); renderKeys();
+  });
+  $('q').addEventListener('input', function (e) { state.q = e.target.value; state.limitKeys = 60; renderKeys(); });
+  $('moreKeys').addEventListener('click', function () { state.limitKeys += 120; renderKeys(); });
+  $('morePhones').addEventListener('click', function () { state.limitPhones += 80; renderPhones(); });
+  $('keys').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-copy]'); if (!b) return;
+    var t = b.getAttribute('data-copy'), old = b.textContent;
+    function done() { b.textContent = 'Copied'; setTimeout(function () { b.textContent = old; }, 900); }
+    try { navigator.clipboard.writeText(t).then(done, function () { }); } catch (err) { }
+  });
+
+  
+  /* ---------- sign in + live data ---------- */
+  var CFG = window.ZAYA_CONFIG || {}, tok = null, timer = null;
+  function save() { try { localStorage.setItem('zaya-auth', JSON.stringify({ r: tok && tok.refresh })); } catch (e) { } }
+  function post(url, body, json) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': json ? 'application/json' : 'application/x-www-form-urlencoded' }, body: body }).then(function (r) { return r.json(); });
+  }
+  function signIn(pw) {
+    return post('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + CFG.apiKey,
+      JSON.stringify({ email: CFG.email, password: pw, returnSecureToken: true }), true).then(function (j) {
+      if (j.error) throw new Error(/PASSWORD|INVALID|CREDENTIAL/.test(j.error.message) ? 'Wrong password.' : j.error.message);
+      tok = { id: j.idToken, refresh: j.refreshToken, exp: Date.now() + (+j.expiresIn) * 1000 - 60000 }; save();
+    });
+  }
+  function renew() {
+    return post('https://securetoken.googleapis.com/v1/token?key=' + CFG.apiKey,
+      'grant_type=refresh_token&refresh_token=' + encodeURIComponent(tok.refresh), false).then(function (j) {
+      if (j.error) throw new Error('Session ended. Sign in again.');
+      tok = { id: j.id_token, refresh: j.refresh_token, exp: Date.now() + (+j.expires_in) * 1000 - 60000 }; save();
+    });
+  }
+  function getTok() {
+    if (tok && tok.exp > Date.now()) return Promise.resolve(tok.id);
+    if (tok && tok.refresh) return renew().then(function () { return tok.id; });
+    return Promise.reject(new Error('Sign in first.'));
+  }
+  function fetchData() {
+    return getTok().then(function (id) { return fetch(CFG.db + '/keys.json?auth=' + encodeURIComponent(id)); }).then(function (r) {
+      if (!r.ok) throw new Error('Cannot read data (' + r.status + '). Publish the new Firebase rules.');
+      return r.json();
+    }).then(function (raw) { setData({ keys: raw || {} }, Date.now(), false); });
+  }
+  function show(loggedIn) { $('login').hidden = loggedIn; $('app').hidden = !loggedIn; $('refreshBtn').hidden = !loggedIn; $('outBtn').hidden = !loggedIn; }
+  function start() {
+    show(true);
+    clearInterval(timer);
+    timer = setInterval(function () { fetchData().catch(function () { }); }, 30000);
+  }
+  $('login').addEventListener('submit', function (e) {
+    e.preventDefault(); var er = $('err'); er.hidden = true;
+    var btn = $('go'); btn.disabled = true; btn.textContent = 'Signing in...';
+    signIn($('pw').value).then(fetchData).then(function () { $('pw').value = ''; start(); })
+      .catch(function (x) { er.textContent = x.message; er.hidden = false; })
+      .then(function () { btn.disabled = false; btn.textContent = 'Sign in'; });
+  });
+  $('refreshBtn').addEventListener('click', function () { fetchData().catch(function (x) { alert(x.message); }); });
+  $('outBtn').addEventListener('click', function () { try { localStorage.removeItem('zaya-auth'); } catch (e) { } location.reload(); });
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem('zaya-auth') || 'null'); } catch (e) { }
+  if (saved && saved.r) {
+    tok = { refresh: saved.r, exp: 0 };
+    fetchData().then(start).catch(function () { show(false); });
+  }
+})();
+</script></body></html>
