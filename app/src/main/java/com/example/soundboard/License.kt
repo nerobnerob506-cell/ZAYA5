@@ -1,6 +1,7 @@
 package com.example.soundboard
 
 import android.content.Context
+import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import org.json.JSONObject
@@ -124,6 +125,7 @@ object License {
             unlimited = true
             expiryElapsed = SystemClock.elapsedRealtime() + Long.MAX_VALUE / 4
             saveKey(ctx, key)
+            report(ctx, key, me, o)
             return LicenseResult.Ok(Long.MAX_VALUE / 4)
         }
 
@@ -140,7 +142,23 @@ object License {
         unlimited = false
         expiryElapsed = SystemClock.elapsedRealtime() + remaining
         saveKey(ctx, key)
+        report(ctx, key, me, o)
         return LicenseResult.Ok(remaining)
+    }
+
+    /** Tells the dashboard which phone is using this key (model, app version, first/last seen). Never blocks the login. */
+    private fun report(ctx: Context, key: String, me: String, o: JSONObject) {
+        try {
+            val old = o.optJSONObject("phones")?.optJSONObject(me)
+            val ver = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
+            val body = JSONObject()
+                .put("model", "${Build.MANUFACTURER} ${Build.MODEL}".take(60))
+                .put("appVersion", ver.take(20))
+                .put("firstSeen", if (old != null && old.has("firstSeen")) old.get("firstSeen")
+                                  else JSONObject().put(".sv", "timestamp"))
+                .put("lastSeen", JSONObject().put(".sv", "timestamp"))
+            http("PUT", "$key/phones/$me", body.toString())
+        } catch (_: Exception) { }
     }
 
     /** Service theke: background e abar server check kore (key batil hole isActive false hoye jabe) */
